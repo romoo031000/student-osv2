@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Download, PiggyBank, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 
 type Tx = { id: string; type: 'in' | 'out'; title: string; amount: number; category: string; date: string; note: string };
 type Goal = { name: string; target: number; saved: number };
@@ -36,7 +35,7 @@ const seed = (): Tx[] => [
 ];
 const seedBudget: Record<string, number> = { 'Makan & Minum': 700000, Transport: 250000, 'Kos & Tagihan': 950000, Pendidikan: 200000, Hiburan: 150000, Belanja: 250000 };
 
-export default function Finance({ user, notify, cloud = false, cloudReady = false, initial = null, onChange }: { user: any; notify: (m: string) => void; cloud?: boolean; cloudReady?: boolean; initial?: any; onChange?: (d: { txs: Tx[]; budgets: Record<string, number>; goal: Goal }) => void }) {
+export default function Finance({ notify, cloud = false, cloudReady = false, initial = null, onChange }: { notify: (m: string) => void; cloud?: boolean; cloudReady?: boolean; initial?: any; onChange?: (d: { txs: Tx[]; budgets: Record<string, number>; goal: Goal }) => void }) {
   const [txs, setTxs] = useState<Tx[]>([]);
   const [budgets, setBudgets] = useState<Record<string, number>>(seedBudget);
   const [goal, setGoal] = useState<Goal>({ name: 'Laptop baru', target: 8000000, saved: 1500000 });
@@ -56,15 +55,10 @@ export default function Finance({ user, notify, cloud = false, cloudReady = fals
     }
     setBudgets(load('fin_budgets', seedBudget));
     setGoal(load('fin_goal', { name: 'Laptop baru', target: 8000000, saved: 1500000 }));
-    if (supabase && user) {
-      supabase.from('transactions').select('*').order('tx_date', { ascending: false }).then(({ data }: any) => {
-        setTxs((data || []).map((r: any) => ({ id: r.id, type: r.type, title: r.title, amount: Number(r.amount), category: r.category, date: r.tx_date, note: r.note || '' })));
-        setReady(true);
-      });
-    } else { setTxs(load('fin_txs', seed())); setReady(true); }
-  }, [user, cloud, cloudReady]);
+    setTxs(load('fin_txs', seed())); setReady(true);
+  }, [cloud, cloudReady]);
   useEffect(() => { if (ready && cloud && cloudReady && onChange) onChange({ txs, budgets, goal }); }, [txs, budgets, goal, ready]);
-  useEffect(() => { if (ready && !(supabase && user)) save('fin_txs', txs); }, [txs, ready, user]);
+  useEffect(() => { if (ready) save('fin_txs', txs); }, [txs, ready]);
   useEffect(() => { if (ready) save('fin_budgets', budgets); }, [budgets, ready]);
   useEffect(() => { if (ready) save('fin_goal', goal); }, [goal, ready]);
 
@@ -87,15 +81,10 @@ export default function Finance({ user, notify, cloud = false, cloudReady = fals
     const amount = Number(String(form.amount).replace(/\D/g, ''));
     if (!amount) { notify('Isi jumlah uang terlebih dahulu.'); return; }
     const base = { type: form.type, title: form.title.trim() || form.category, amount, category: form.category, date: form.date, note: form.note };
-    if (supabase && user) {
-      const { data, error } = await supabase.from('transactions').insert({ user_id: user.id, type: base.type, title: base.title, amount, category: base.category, tx_date: base.date, note: base.note }).select().single();
-      if (error) { notify(error.message); return; }
-      setTxs(v => [{ ...base, id: data.id }, ...v]);
-    } else setTxs(v => [{ ...base, id: Math.random().toString(36).slice(2, 10) }, ...v]);
+    setTxs(v => [{ ...base, id: Math.random().toString(36).slice(2, 10) }, ...v]);
     setForm({ ...form, title: '', amount: '', note: '' }); setShowForm(false); notify('Transaksi dicatat.');
   };
   const remove = async (id: string) => {
-    if (supabase && user) await supabase.from('transactions').delete().eq('id', id);
     setTxs(v => v.filter(t => t.id !== id));
   };
   const exportCsv = () => {
